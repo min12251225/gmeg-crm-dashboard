@@ -85,11 +85,68 @@
       font-size: 13px;
       cursor: pointer;
     }
+    .btn.primary {
+      background: linear-gradient(90deg, #0f766e, #14b8a6);
+      color: #fff;
+      border-color: transparent;
+    }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .spacer { flex: 1; }
+    .tag {
+      display: inline-block;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--muted);
+    }
+    .tag.due { background: #e0f2fe; color: #075985; border-color: #bae6fd; }
+    .tag.overdue { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+    .th-sort { cursor: pointer; user-select: none; white-space: nowrap; }
+    .th-sort span { color: #94a3b8; font-size: 11px; margin-left: 6px; }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.35);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal {
+      width: min(860px, 96vw);
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: 0 18px 60px rgba(31, 42, 55, 0.25);
+      overflow: hidden;
+    }
+    .modal header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      background: #f7fbff;
+    }
+    .modal header h3 { margin: 0; font-size: 14px; }
+    .modal .content { padding: 14px; display: grid; gap: 10px; }
+    .modal .content .controls { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .modal footer {
+      display: flex;
+      gap: 10px;
+      padding: 12px 14px;
+      border-top: 1px solid var(--line);
+      background: #f7fbff;
+    }
+    .btn.ghost { background: #fff; }
+    .clickable { cursor: pointer; }
   </style>
 </head>
 <body>
   <h1>GMEG 베트남 바이어 CRM 대시보드</h1>
-  <div class="sub">기준일: 2026-03-31 | 데이터: 3개 바이어 선입력본</div>
+  <div class="sub">기준일: <span id="asOfText">2026-03-31</span> | 데이터: <span id="countText">샘플</span></div>
 
   <div class="section card">
     <h2>엑셀 데이터 불러오기</h2>
@@ -103,6 +160,31 @@
       </div>
     </div>
     <div id="loadStatus" class="hint">현재는 샘플 데이터로 표시 중입니다.</div>
+  </div>
+
+  <div class="section card">
+    <h2>공유 CRM (Google Sheets 연동)</h2>
+    <div class="controls">
+      <div class="control">
+        <label for="shareEndpoint">Apps Script Web App URL</label>
+        <input id="shareEndpoint" type="text" placeholder="https://script.google.com/macros/s/....../exec" />
+      </div>
+      <div class="control">
+        <label for="shareToken">공유 토큰(선택)</label>
+        <input id="shareToken" type="password" placeholder="팀 공용 토큰(선택)" />
+      </div>
+      <div class="control">
+        <label>&nbsp;</label>
+        <div class="row">
+          <button id="shareConnectBtn" class="btn" type="button">연결</button>
+          <button id="shareSyncBtn" class="btn primary" type="button">공유 데이터 불러오기</button>
+          <span id="shareTag" class="tag">로컬 모드</span>
+        </div>
+      </div>
+    </div>
+    <div id="shareStatus" class="hint">
+      공유 모드를 쓰려면 Google Apps Script Web App을 배포하고 URL을 입력하세요. (엑셀 업로드 방식은 그대로 사용 가능)
+    </div>
   </div>
 
   <div class="section card">
@@ -130,6 +212,17 @@
           <option value="완료">완료</option>
         </select>
       </div>
+      <div class="control">
+        <label for="asOfDate">기준일(임박/지연 계산)</label>
+        <input id="asOfDate" type="date" />
+      </div>
+      <div class="control">
+        <label>&nbsp;</label>
+        <div class="row">
+          <button id="exportBtn" class="btn primary" type="button">필터 결과 CSV 내보내기</button>
+          <span id="resultTag" class="tag">0건</span>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -150,11 +243,81 @@
     <table>
       <thead>
         <tr>
-          <th>기업명</th><th>타임라인(2022~2025)</th><th>부스 추이</th><th>최근 상담</th><th>담당자 변경</th><th>리스크</th><th>액션 담당/일정</th><th>후속조치</th>
+          <th class="th-sort" data-sort="company">기업명<span id="sort_company"></span></th>
+          <th>타임라인(2022~2025)</th>
+          <th>부스 추이</th>
+          <th class="th-sort" data-sort="recentContact">최근 상담<span id="sort_recentContact"></span></th>
+          <th>담당자 변경</th>
+          <th class="th-sort" data-sort="risk">리스크<span id="sort_risk"></span></th>
+          <th class="th-sort" data-sort="nextActionDate">액션 담당/일정<span id="sort_nextActionDate"></span></th>
+          <th>후속조치</th>
         </tr>
       </thead>
       <tbody id="tbody"></tbody>
     </table>
+  </div>
+
+  <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal">
+      <header>
+        <h3 id="modalTitle">바이어 상세</h3>
+        <span class="spacer"></span>
+        <button id="modalClose" class="btn ghost" type="button">닫기</button>
+      </header>
+      <div class="content">
+        <div class="controls">
+          <div class="control">
+            <label for="m_owner">담당자</label>
+            <input id="m_owner" type="text" />
+          </div>
+          <div class="control">
+            <label for="m_risk">리스크</label>
+            <select id="m_risk">
+              <option value="상">상</option>
+              <option value="중">중</option>
+              <option value="하">하</option>
+            </select>
+          </div>
+          <div class="control">
+            <label for="m_actionStatus">후속조치 상태</label>
+            <select id="m_actionStatus">
+              <option value="예정">예정</option>
+              <option value="진행">진행</option>
+              <option value="완료">완료</option>
+            </select>
+          </div>
+          <div class="control">
+            <label for="m_recentContact">최근 연락일</label>
+            <input id="m_recentContact" type="date" />
+          </div>
+          <div class="control">
+            <label for="m_nextActionDate">다음 액션일</label>
+            <input id="m_nextActionDate" type="date" />
+          </div>
+          <div class="control">
+            <label for="m_followNeed">후속조치 필요</label>
+            <select id="m_followNeed">
+              <option value="Y">Y</option>
+              <option value="N">N</option>
+            </select>
+          </div>
+          <div class="control" style="grid-column: 1 / -1;">
+            <label for="m_followAction">후속조치</label>
+            <input id="m_followAction" type="text" />
+          </div>
+          <div class="control" style="grid-column: 1 / -1;">
+            <label for="m_stopReason">리스크/중단 사유</label>
+            <input id="m_stopReason" type="text" />
+          </div>
+        </div>
+        <div class="hint">이 편집은 브라우저(내 PC)에만 저장됩니다. 공유 링크는 동일하지만, 각 사용자의 로컬 저장 내용은 다릅니다.</div>
+      </div>
+      <footer>
+        <button id="modalReset" class="btn" type="button">이 바이어 변경사항 초기화</button>
+        <span class="spacer"></span>
+        <button id="modalSave" class="btn primary" type="button">저장</button>
+      </footer>
+    </div>
   </div>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -213,11 +376,18 @@ let data = [
   }
 ];
 
-const baseDate = new Date("2026-03-31");
+let baseDate = new Date("2026-03-31");
 const years = ["2022", "2023", "2024", "2025"];
 const riskClass = { "하": "risk-low", "중": "risk-mid", "상": "risk-high" };
 const statusClass = { "예정": "status-plan", "진행": "status-progress", "완료": "status-done" };
 const requiredFields = ["company"];
+const stateKey = "gmeg_crm_dashboard_state_v1";
+const overridesKey = "gmeg_crm_dashboard_overrides_v1";
+const shareKey = "gmeg_crm_dashboard_share_v1";
+let sortKey = "nextActionDate";
+let sortDir = "asc"; // asc | desc
+let activeCompany = null;
+let share = { enabled: false, endpoint: "", token: "" };
 
 function esc(v) {
   return String(v ?? "")
@@ -311,6 +481,7 @@ async function loadExcelData() {
     const workbook = XLSX.read(buffer, { type: "array" });
     data = parseWorkbookToRows(workbook);
     status.textContent = `${file.name} 불러오기 완료 (${data.length}건)`;
+    document.getElementById("countText").textContent = `${data.length}건`;
     render();
   } catch (err) {
     status.textContent = `불러오기 실패: ${err.message}`;
@@ -322,6 +493,13 @@ function within7Days(dateText) {
   if (Number.isNaN(t.getTime())) return false;
   const diff = Math.ceil((t - baseDate) / (1000 * 60 * 60 * 24));
   return diff >= 0 && diff <= 7;
+}
+
+function isOverdue(dateText) {
+  const t = new Date(dateText);
+  if (Number.isNaN(t.getTime())) return false;
+  const diff = Math.ceil((t - baseDate) / (1000 * 60 * 60 * 24));
+  return diff < 0;
 }
 
 function countByYearStatus(rows, year, status) {
@@ -341,8 +519,179 @@ function filteredRows() {
   });
 }
 
+function riskRank(r) {
+  if (r === "상") return 3;
+  if (r === "중") return 2;
+  if (r === "하") return 1;
+  return 0;
+}
+
+function normalizeDateValue(v) {
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.getTime();
+}
+
+function sortRows(rows) {
+  const dir = sortDir === "desc" ? -1 : 1;
+  const copy = [...rows];
+  copy.sort((a, b) => {
+    if (sortKey === "risk") return dir * (riskRank(a.risk) - riskRank(b.risk));
+    if (sortKey === "company") return dir * a.company.localeCompare(b.company);
+    if (sortKey === "recentContact" || sortKey === "nextActionDate") {
+      const ta = normalizeDateValue(a[sortKey]);
+      const tb = normalizeDateValue(b[sortKey]);
+      if (ta === null && tb === null) return 0;
+      if (ta === null) return 1;
+      if (tb === null) return -1;
+      return dir * (ta - tb);
+    }
+    return 0;
+  });
+  return copy;
+}
+
+function updateSortIndicators() {
+  ["company", "recentContact", "risk", "nextActionDate"].forEach(k => {
+    const el = document.getElementById(`sort_${k}`);
+    if (!el) return;
+    el.textContent = (k === sortKey) ? (sortDir === "asc" ? "▲" : "▼") : "";
+  });
+}
+
+function saveState() {
+  const st = {
+    q: document.getElementById("searchInput").value,
+    risk: document.getElementById("riskFilter").value,
+    status: document.getElementById("statusFilter").value,
+    asOf: document.getElementById("asOfDate").value,
+    sortKey,
+    sortDir
+  };
+  localStorage.setItem(stateKey, JSON.stringify(st));
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(stateKey);
+    if (!raw) return;
+    const st = JSON.parse(raw);
+    if (typeof st.q === "string") document.getElementById("searchInput").value = st.q;
+    if (typeof st.risk === "string") document.getElementById("riskFilter").value = st.risk;
+    if (typeof st.status === "string") document.getElementById("statusFilter").value = st.status;
+    if (typeof st.asOf === "string") document.getElementById("asOfDate").value = st.asOf;
+    if (typeof st.sortKey === "string") sortKey = st.sortKey;
+    if (typeof st.sortDir === "string") sortDir = st.sortDir;
+  } catch {}
+}
+
+function exportCsv(rows) {
+  const headers = [
+    "company","risk","followNeed","actionStatus","owner","recentContact","nextActionDate",
+    "y2022","y2023","y2024","y2025","boothTrend","contactChange","stopReason","followAction","site"
+  ];
+  const lines = [];
+  lines.push(headers.join(","));
+  rows.forEach(r => {
+    const vals = headers.map(h => {
+      const v = String(r[h] ?? "");
+      const safe = v.replaceAll('"', '""');
+      return `"${safe}"`;
+    });
+    lines.push(vals.join(","));
+  });
+  const bom = "\uFEFF";
+  const blob = new Blob([bom + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `buyers_crm_${document.getElementById("asOfDate").value || "export"}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function loadOverrides() {
+  try {
+    const raw = localStorage.getItem(overridesKey);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveOverrides(map) {
+  localStorage.setItem(overridesKey, JSON.stringify(map));
+}
+
+function loadShareConfig() {
+  try {
+    const raw = localStorage.getItem(shareKey);
+    if (!raw) return;
+    const st = JSON.parse(raw);
+    if (typeof st.endpoint === "string") share.endpoint = st.endpoint;
+    if (typeof st.token === "string") share.token = st.token;
+    if (typeof st.enabled === "boolean") share.enabled = st.enabled;
+  } catch {}
+}
+
+function saveShareConfig() {
+  localStorage.setItem(shareKey, JSON.stringify(share));
+}
+
+function updateShareUi() {
+  const tag = document.getElementById("shareTag");
+  const status = document.getElementById("shareStatus");
+  if (!tag || !status) return;
+  if (share.enabled && share.endpoint) {
+    tag.textContent = "공유 모드";
+    status.textContent = "공유 모드 연결됨. 상태 변경/저장 시 공유 시트에 반영됩니다.";
+  } else {
+    tag.textContent = "로컬 모드";
+    status.textContent = "현재 로컬 모드입니다. (내 PC에만 저장) 공유 모드는 URL 입력 후 연결하세요.";
+  }
+}
+
+async function sharedFetch(path, options = {}) {
+  const url = new URL(share.endpoint);
+  url.searchParams.set("path", path);
+  if (share.token) url.searchParams.set("token", share.token);
+  const res = await fetch(url.toString(), {
+    ...options,
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return await res.json();
+}
+
+async function sharedLoadRows() {
+  if (!share.endpoint) throw new Error("공유 URL이 비어 있습니다.");
+  const payload = await sharedFetch("rows", { method: "GET" });
+  if (!payload || !Array.isArray(payload.rows)) throw new Error("응답 형식이 올바르지 않습니다.");
+  data = payload.rows;
+  document.getElementById("countText").textContent = `${data.length}건`;
+  render();
+}
+
+async function sharedUpsert(company, patch) {
+  if (!share.endpoint) return;
+  await sharedFetch("upsert", {
+    method: "POST",
+    body: JSON.stringify({ company, patch })
+  });
+}
+
+function applyOverridesToData() {
+  const map = loadOverrides();
+  data = data.map(d => {
+    const o = map[d.company];
+    return o ? { ...d, ...o } : d;
+  });
+  document.getElementById("countText").textContent = `${data.length}건`;
+}
+
 function render() {
-  const rows = filteredRows();
+  const rows = sortRows(filteredRows());
   const total = rows.length;
 
   const followY = rows.filter(d => d.followNeed === "Y").length;
@@ -351,6 +700,7 @@ function render() {
   const unknownYearCells = rows.reduce((acc, d) => acc + years.filter(y => d[`y${y}`] === "미정").length, 0);
   const unknownRatio = total ? Math.round((unknownYearCells / (total * years.length)) * 100) : 0;
   const upcoming7d = rows.filter(d => within7Days(d.nextActionDate) && d.actionStatus !== "완료").length;
+  const overdue = rows.filter(d => isOverdue(d.nextActionDate) && d.actionStatus !== "완료").length;
 
   const cards = [
     { k: "필터 적용 바이어", v: total },
@@ -358,12 +708,16 @@ function render() {
     { k: "리스크 중/상", v: riskMidHigh },
     { k: "담당자 변경 확인 필요", v: contactUnknown },
     { k: "이번 주 액션(7일)", v: upcoming7d },
+    { k: "지연(Overdue)", v: overdue },
     { k: "참가이력 미확정 비율", v: `${unknownRatio}%` }
   ];
 
   document.getElementById("cards").innerHTML = cards.map(c => `
     <div class="card"><div class="k">${c.k}</div><div class="v">${c.v}</div></div>
   `).join("");
+  document.getElementById("resultTag").textContent = `${total}건`;
+  document.getElementById("asOfText").textContent = document.getElementById("asOfDate").value || "2026-03-31";
+  updateSortIndicators();
 
   const yearBars = document.getElementById("yearBars");
   yearBars.innerHTML = "";
@@ -393,17 +747,25 @@ function render() {
 
   const tbody = document.getElementById("tbody");
   tbody.innerHTML = rows.map(d => `
-    <tr>
+    <tr data-company="${esc(d.company)}" class="clickable" title="클릭해서 상세/수정">
       <td><a href="${esc(d.site)}" target="_blank" rel="noopener noreferrer">${esc(d.company)}</a></td>
       <td>2022:${esc(d.y2022)} / 2023:${esc(d.y2023)}<br/>2024:${esc(d.y2024)} / 2025:${esc(d.y2025)}</td>
       <td>${esc(d.boothTrend)}<br/><span style="color:#5b6b80">${esc(d.memo)}</span></td>
       <td>${esc(d.recent)}<br/><span style="color:#5b6b80">최근 연락: ${esc(d.recentContact)}</span></td>
       <td>${esc(d.contactChange)}</td>
       <td><span class="pill ${riskClass[d.risk] || "risk-mid"}">${esc(d.risk)}</span><br/><span style="color:#5b6b80">${esc(d.stopReason)}</span></td>
-      <td>${esc(d.owner)}<br/><span style="color:#5b6b80">다음 일정: ${esc(d.nextActionDate)}</span></td>
-      <td><span class="pill ${statusClass[d.actionStatus] || "status-plan"}">${esc(d.actionStatus)}</span> <span class="pill need-yes">${esc(d.followNeed)}</span><br/>${esc(d.followAction)}</td>
+      <td>${esc(d.owner)}<br/>
+        <span style="color:#5b6b80">다음 일정: ${esc(d.nextActionDate)}</span>
+        ${d.nextActionDate && d.actionStatus !== "완료" ? (isOverdue(d.nextActionDate) ? `<span class="tag overdue">지연</span>` : (within7Days(d.nextActionDate) ? `<span class="tag due">임박</span>` : "")) : ""}
+      </td>
+      <td>
+        <span class="pill ${statusClass[d.actionStatus] || "status-plan"} js-toggle-status" title="클릭해서 상태 변경">${esc(d.actionStatus)}</span>
+        <span class="pill need-yes">${esc(d.followNeed)}</span><br/>${esc(d.followAction)}
+      </td>
     </tr>
   `).join("");
+
+  saveState();
 }
 
 ["searchInput", "riskFilter", "statusFilter"].forEach(id => {
@@ -411,6 +773,168 @@ function render() {
   document.getElementById(id).addEventListener("change", render);
 });
 document.getElementById("loadBtn").addEventListener("click", loadExcelData);
+document.getElementById("exportBtn").addEventListener("click", () => exportCsv(sortRows(filteredRows())));
+document.getElementById("asOfDate").addEventListener("change", () => {
+  const v = document.getElementById("asOfDate").value;
+  if (v) baseDate = new Date(v);
+  render();
+});
+document.querySelectorAll("th[data-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.getAttribute("data-sort");
+    if (!k) return;
+    if (sortKey === k) sortDir = (sortDir === "asc") ? "desc" : "asc";
+    else { sortKey = k; sortDir = "asc"; }
+    render();
+  });
+});
+
+document.getElementById("asOfDate").value = "2026-03-31";
+loadState();
+const asOf = document.getElementById("asOfDate").value;
+if (asOf) baseDate = new Date(asOf);
+applyOverridesToData();
+document.getElementById("countText").textContent = `${data.length}건(샘플)`;
+
+function openModal(company) {
+  activeCompany = company;
+  const d = data.find(x => x.company === company);
+  if (!d) return;
+  document.getElementById("modalTitle").textContent = company;
+  document.getElementById("m_owner").value = d.owner || "";
+  document.getElementById("m_risk").value = d.risk || "중";
+  document.getElementById("m_actionStatus").value = d.actionStatus || "예정";
+  document.getElementById("m_recentContact").value = d.recentContact || "";
+  document.getElementById("m_nextActionDate").value = d.nextActionDate || "";
+  document.getElementById("m_followNeed").value = d.followNeed || "Y";
+  document.getElementById("m_followAction").value = d.followAction || "";
+  document.getElementById("m_stopReason").value = d.stopReason || "";
+
+  const bd = document.getElementById("modalBackdrop");
+  bd.style.display = "flex";
+  bd.setAttribute("aria-hidden", "false");
+}
+
+function closeModal() {
+  activeCompany = null;
+  const bd = document.getElementById("modalBackdrop");
+  bd.style.display = "none";
+  bd.setAttribute("aria-hidden", "true");
+}
+
+function cycleStatus(s) {
+  if (s === "예정") return "진행";
+  if (s === "진행") return "완료";
+  return "예정";
+}
+
+function upsertOverride(company, patch) {
+  const map = loadOverrides();
+  const current = map[company] || {};
+  map[company] = { ...current, ...patch };
+  saveOverrides(map);
+  applyOverridesToData();
+}
+
+function resetOverride(company) {
+  const map = loadOverrides();
+  delete map[company];
+  saveOverrides(map);
+  applyOverridesToData();
+}
+
+document.getElementById("modalClose").addEventListener("click", closeModal);
+document.getElementById("modalBackdrop").addEventListener("click", (e) => {
+  if (e.target && e.target.id === "modalBackdrop") closeModal();
+});
+document.getElementById("modalSave").addEventListener("click", () => {
+  if (!activeCompany) return;
+  const patch = {
+    owner: document.getElementById("m_owner").value.trim(),
+    risk: document.getElementById("m_risk").value,
+    actionStatus: document.getElementById("m_actionStatus").value,
+    recentContact: document.getElementById("m_recentContact").value,
+    nextActionDate: document.getElementById("m_nextActionDate").value,
+    followNeed: document.getElementById("m_followNeed").value,
+    followAction: document.getElementById("m_followAction").value.trim(),
+    stopReason: document.getElementById("m_stopReason").value.trim()
+  };
+  upsertOverride(activeCompany, patch);
+  if (share.enabled && share.endpoint) {
+    document.getElementById("shareStatus").textContent = "공유 저장 중...";
+    sharedUpsert(activeCompany, patch)
+      .then(() => document.getElementById("shareStatus").textContent = "공유 저장 완료")
+      .catch((e) => document.getElementById("shareStatus").textContent = `공유 저장 실패: ${e.message}`);
+  }
+  closeModal();
+  render();
+});
+document.getElementById("modalReset").addEventListener("click", () => {
+  if (!activeCompany) return;
+  resetOverride(activeCompany);
+  closeModal();
+  render();
+});
+
+document.getElementById("tbody").addEventListener("click", (e) => {
+  const target = e.target;
+  if (!(target instanceof HTMLElement)) return;
+
+  if (target.classList.contains("js-toggle-status")) {
+    e.preventDefault();
+    e.stopPropagation();
+    const tr = target.closest("tr");
+    const company = tr && tr.getAttribute("data-company");
+    if (!company) return;
+    const d = data.find(x => x.company === company);
+    const next = cycleStatus(d?.actionStatus || "예정");
+    upsertOverride(company, { actionStatus: next });
+    if (share.enabled && share.endpoint) {
+      sharedUpsert(company, { actionStatus: next }).catch(() => {});
+    }
+    render();
+    return;
+  }
+
+  if (target.tagName.toLowerCase() === "a") return;
+  const tr = target.closest("tr");
+  const company = tr && tr.getAttribute("data-company");
+  if (!company) return;
+  openModal(company);
+});
+
+document.getElementById("shareConnectBtn").addEventListener("click", async () => {
+  share.endpoint = document.getElementById("shareEndpoint").value.trim();
+  share.token = document.getElementById("shareToken").value.trim();
+  share.enabled = Boolean(share.endpoint);
+  saveShareConfig();
+  updateShareUi();
+  if (share.enabled) {
+    document.getElementById("shareStatus").textContent = "연결됨. ‘공유 데이터 불러오기’를 눌러 동기화하세요.";
+  }
+});
+
+document.getElementById("shareSyncBtn").addEventListener("click", async () => {
+  if (!share.endpoint) {
+    document.getElementById("shareStatus").textContent = "공유 URL을 먼저 입력해 주세요.";
+    return;
+  }
+  share.enabled = true;
+  saveShareConfig();
+  updateShareUi();
+  document.getElementById("shareStatus").textContent = "공유 데이터 불러오는 중...";
+  try {
+    await sharedLoadRows();
+    document.getElementById("shareStatus").textContent = "공유 데이터 불러오기 완료";
+  } catch (e) {
+    document.getElementById("shareStatus").textContent = `공유 불러오기 실패: ${e.message}`;
+  }
+});
+
+loadShareConfig();
+document.getElementById("shareEndpoint").value = share.endpoint || "";
+document.getElementById("shareToken").value = share.token || "";
+updateShareUi();
 
 render();
 </script>
