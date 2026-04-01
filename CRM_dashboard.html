@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GMEG Buyer CRM Dashboard</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --ink: #1f2a37;
+      --muted: #5b6b80;
+      --accent: #0f766e;
+      --warn: #b45309;
+      --danger: #b91c1c;
+      --line: #d7e0ea;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Noto Sans KR", sans-serif;
+      background: linear-gradient(120deg, #edf5ff, #f7fbff);
+      color: var(--ink);
+      padding: 20px;
+    }
+    h1 { margin: 0 0 6px; font-size: 24px; }
+    .sub { color: var(--muted); margin-bottom: 18px; }
+    .grid { display: grid; gap: 12px; }
+    .cards { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+      box-shadow: 0 6px 14px rgba(31, 42, 55, 0.06);
+    }
+    .k { font-size: 12px; color: var(--muted); }
+    .v { font-size: 26px; font-weight: 700; margin-top: 4px; }
+    .section { margin-top: 16px; }
+    .section h2 { font-size: 16px; margin: 0 0 8px; }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      align-items: end;
+    }
+    .control label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .control input, .control select {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: #fff;
+      font-size: 13px;
+    }
+    .bars { display: grid; gap: 8px; }
+    .bar-row { display: grid; grid-template-columns: 100px 1fr 40px; gap: 8px; align-items: center; }
+    .bar-bg { background: #e5edf6; border-radius: 999px; height: 14px; overflow: hidden; }
+    .bar-fill { height: 14px; background: linear-gradient(90deg, #0f766e, #14b8a6); }
+    table {
+      width: 100%; border-collapse: collapse; background: var(--card);
+      border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+    }
+    th, td { border-bottom: 1px solid var(--line); padding: 10px; font-size: 13px; text-align: left; vertical-align: top; }
+    th { background: #f0f5fb; }
+    .pill { padding: 2px 8px; border-radius: 999px; font-size: 12px; display: inline-block; }
+    .risk-low { background: #dcfce7; color: #166534; }
+    .risk-mid { background: #fef3c7; color: #92400e; }
+    .risk-high { background: #fee2e2; color: #991b1b; }
+    .need-yes { background: #fee2e2; color: #991b1b; }
+    .status-plan { background: #e0f2fe; color: #075985; }
+    .status-progress { background: #fef3c7; color: #92400e; }
+    .status-done { background: #dcfce7; color: #166534; }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .btn {
+      border: 1px solid var(--line);
+      background: #fff;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <h1>GMEG 베트남 바이어 CRM 대시보드</h1>
+  <div class="sub">기준일: 2026-03-31 | 데이터: 3개 바이어 선입력본</div>
+
+  <div class="section card">
+    <h2>엑셀 데이터 불러오기</h2>
+    <div class="controls">
+      <div class="control">
+        <label for="xlsxInput">CRM 엑셀 파일 (.xlsx)</label>
+        <input id="xlsxInput" type="file" accept=".xlsx,.xls" />
+      </div>
+      <div class="control">
+        <button id="loadBtn" class="btn" type="button">불러오기</button>
+      </div>
+    </div>
+    <div id="loadStatus" class="hint">현재는 샘플 데이터로 표시 중입니다.</div>
+  </div>
+
+  <div class="section card">
+    <h2>필터</h2>
+    <div class="controls">
+      <div class="control">
+        <label for="searchInput">기업명 검색</label>
+        <input id="searchInput" type="text" placeholder="회사명 입력" />
+      </div>
+      <div class="control">
+        <label for="riskFilter">리스크</label>
+        <select id="riskFilter">
+          <option value="ALL">전체</option>
+          <option value="상">상</option>
+          <option value="중">중</option>
+          <option value="하">하</option>
+        </select>
+      </div>
+      <div class="control">
+        <label for="statusFilter">후속조치 상태</label>
+        <select id="statusFilter">
+          <option value="ALL">전체</option>
+          <option value="예정">예정</option>
+          <option value="진행">진행</option>
+          <option value="완료">완료</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid cards" id="cards"></div>
+
+  <div class="section card">
+    <h2>연도별 참가 현황 (2022~2025)</h2>
+    <div class="bars" id="yearBars"></div>
+  </div>
+
+  <div class="section card">
+    <h2>리스크/후속조치 현황</h2>
+    <div class="bars" id="riskBars"></div>
+  </div>
+
+  <div class="section">
+    <h2>바이어 상세</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>기업명</th><th>타임라인(2022~2025)</th><th>부스 추이</th><th>최근 상담</th><th>담당자 변경</th><th>리스크</th><th>액션 담당/일정</th><th>후속조치</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+let data = [
+  {
+    company: "Digiworld Corporation (DGW)",
+    y2022: "미정", y2023: "미정", y2024: "미정", y2025: "미정",
+    boothTrend: "미정",
+    memo: "상담일지 원문 기준 연도별 면적 확인 필요",
+    recent: "2025년 매출 1B USD 돌파, ICT 인프라 유통 확대",
+    contactChange: "변경 정보 미확인",
+    risk: "중",
+    stopReason: "참가이력 미확정",
+    followNeed: "Y",
+    owner: "김민수",
+    recentContact: "2026-03-05",
+    nextActionDate: "2026-04-03",
+    actionStatus: "예정",
+    followAction: "2022~2025 참가 여부/부스 면적 증빙 자료 요청",
+    site: "https://digiworld.com.vn"
+  },
+  {
+    company: "Synnex FPT Corporation",
+    y2022: "미정", y2023: "미정", y2024: "미정", y2025: "미정",
+    boothTrend: "미정",
+    memo: "상담일지 기반 부스 변화 확인 필요",
+    recent: "대형 채널 기반 ICT 파트너십 확대",
+    contactChange: "변경 정보 미확인",
+    risk: "중",
+    stopReason: "참가이력 미확정",
+    followNeed: "Y",
+    owner: "이지은",
+    recentContact: "2026-02-20",
+    nextActionDate: "2026-03-29",
+    actionStatus: "진행",
+    followAction: "담당자 업데이트 및 참가의사 확인 콜 진행",
+    site: "https://synnexfpt.com"
+  },
+  {
+    company: "Petrosetco Distribution (PSD)",
+    y2022: "미정", y2023: "미정", y2024: "미정", y2025: "미정",
+    boothTrend: "미정",
+    memo: "전시 참가 이력 데이터 수집 필요",
+    recent: "B2B 인프라 포트폴리오 확대",
+    contactChange: "변경 정보 미확인",
+    risk: "중",
+    stopReason: "참가이력 미확정",
+    followNeed: "Y",
+    owner: "박현우",
+    recentContact: "2026-03-12",
+    nextActionDate: "2026-04-01",
+    actionStatus: "예정",
+    followAction: "리스크 인터뷰 포함 1차 미팅 제안",
+    site: "https://www.psd.com.vn/en/"
+  }
+];
+
+const baseDate = new Date("2026-03-31");
+const years = ["2022", "2023", "2024", "2025"];
+const riskClass = { "하": "risk-low", "중": "risk-mid", "상": "risk-high" };
+const statusClass = { "예정": "status-plan", "진행": "status-progress", "완료": "status-done" };
+const requiredFields = ["company"];
+
+function esc(v) {
+  return String(v ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function normalizeKey(v) {
+  return String(v ?? "").toLowerCase().replace(/\s+/g, "").replace(/[_-]/g, "");
+}
+
+function firstValue(row, aliases, fallback = "") {
+  for (const alias of aliases) {
+    if (row[alias] !== undefined && row[alias] !== null && String(row[alias]).trim() !== "") {
+      return String(row[alias]).trim();
+    }
+  }
+  return fallback;
+}
+
+function toRisk(v) {
+  const t = String(v ?? "").trim();
+  if (t.includes("상")) return "상";
+  if (t.includes("하")) return "하";
+  return "중";
+}
+
+function toStatus(v) {
+  const t = String(v ?? "").trim();
+  if (t.includes("완")) return "완료";
+  if (t.includes("진")) return "진행";
+  return "예정";
+}
+
+function toFollowNeed(v) {
+  const t = String(v ?? "").trim().toUpperCase();
+  if (["Y", "YES", "TRUE", "1"].includes(t)) return "Y";
+  if (["N", "NO", "FALSE", "0"].includes(t)) return "N";
+  return "Y";
+}
+
+function parseWorkbookToRows(workbook) {
+  const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+  const raw = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
+  const mapped = raw.map((original) => {
+    const row = {};
+    Object.keys(original).forEach((key) => {
+      row[normalizeKey(key)] = original[key];
+    });
+
+    return {
+      company: firstValue(row, ["기업명", "회사명", "company", "buyer", "buyername"]),
+      y2022: firstValue(row, ["2022", "y2022", "참가2022", "status2022"], "미정"),
+      y2023: firstValue(row, ["2023", "y2023", "참가2023", "status2023"], "미정"),
+      y2024: firstValue(row, ["2024", "y2024", "참가2024", "status2024"], "미정"),
+      y2025: firstValue(row, ["2025", "y2025", "참가2025", "status2025"], "미정"),
+      boothTrend: firstValue(row, ["부스추이", "boothtrend", "부스", "booth"], "미정"),
+      memo: firstValue(row, ["메모", "비고", "memo", "note"], "메모 없음"),
+      recent: firstValue(row, ["최근상담", "최근이슈", "recent", "recentupdate"], "최근 정보 없음"),
+      contactChange: firstValue(row, ["담당자변경", "contactchange", "담당자변경여부"], "변경 정보 미확인"),
+      risk: toRisk(firstValue(row, ["리스크", "risk"], "중")),
+      stopReason: firstValue(row, ["중단사유", "리스크사유", "stopreason", "riskreason"], "미입력"),
+      followNeed: toFollowNeed(firstValue(row, ["후속조치필요", "followneed", "needfollowup"], "Y")),
+      owner: firstValue(row, ["담당자", "owner", "actionowner"], "미배정"),
+      recentContact: firstValue(row, ["최근연락일", "recentcontact", "lastcontactdate"], ""),
+      nextActionDate: firstValue(row, ["다음액션일", "nextactiondate", "nextdate"], ""),
+      actionStatus: toStatus(firstValue(row, ["후속조치상태", "actionstatus", "status"], "예정")),
+      followAction: firstValue(row, ["후속조치", "followaction", "action"], "미정"),
+      site: firstValue(row, ["웹사이트", "홈페이지", "site", "url"], "#")
+    };
+  }).filter((r) => requiredFields.every((f) => String(r[f] ?? "").trim() !== ""));
+
+  if (!mapped.length) throw new Error("인식 가능한 컬럼이 부족합니다. (예: 기업명/company)");
+  return mapped;
+}
+
+async function loadExcelData() {
+  const input = document.getElementById("xlsxInput");
+  const status = document.getElementById("loadStatus");
+  const file = input.files && input.files[0];
+  if (!file) {
+    status.textContent = "파일을 먼저 선택해 주세요.";
+    return;
+  }
+  status.textContent = "파일을 읽는 중...";
+
+  try {
+    const buffer = await file.arrayBuffer();
+    const workbook = XLSX.read(buffer, { type: "array" });
+    data = parseWorkbookToRows(workbook);
+    status.textContent = `${file.name} 불러오기 완료 (${data.length}건)`;
+    render();
+  } catch (err) {
+    status.textContent = `불러오기 실패: ${err.message}`;
+  }
+}
+
+function within7Days(dateText) {
+  const t = new Date(dateText);
+  if (Number.isNaN(t.getTime())) return false;
+  const diff = Math.ceil((t - baseDate) / (1000 * 60 * 60 * 24));
+  return diff >= 0 && diff <= 7;
+}
+
+function countByYearStatus(rows, year, status) {
+  return rows.filter(d => d[`y${year}`] === status).length;
+}
+
+function filteredRows() {
+  const q = document.getElementById("searchInput").value.trim().toLowerCase();
+  const risk = document.getElementById("riskFilter").value;
+  const status = document.getElementById("statusFilter").value;
+
+  return data.filter(d => {
+    const matchesQ = !q || d.company.toLowerCase().includes(q);
+    const matchesRisk = risk === "ALL" || d.risk === risk;
+    const matchesStatus = status === "ALL" || d.actionStatus === status;
+    return matchesQ && matchesRisk && matchesStatus;
+  });
+}
+
+function render() {
+  const rows = filteredRows();
+  const total = rows.length;
+
+  const followY = rows.filter(d => d.followNeed === "Y").length;
+  const riskMidHigh = rows.filter(d => d.risk === "중" || d.risk === "상").length;
+  const contactUnknown = rows.filter(d => d.contactChange.includes("미확인")).length;
+  const unknownYearCells = rows.reduce((acc, d) => acc + years.filter(y => d[`y${y}`] === "미정").length, 0);
+  const unknownRatio = total ? Math.round((unknownYearCells / (total * years.length)) * 100) : 0;
+  const upcoming7d = rows.filter(d => within7Days(d.nextActionDate) && d.actionStatus !== "완료").length;
+
+  const cards = [
+    { k: "필터 적용 바이어", v: total },
+    { k: "후속조치 필요(Y)", v: followY },
+    { k: "리스크 중/상", v: riskMidHigh },
+    { k: "담당자 변경 확인 필요", v: contactUnknown },
+    { k: "이번 주 액션(7일)", v: upcoming7d },
+    { k: "참가이력 미확정 비율", v: `${unknownRatio}%` }
+  ];
+
+  document.getElementById("cards").innerHTML = cards.map(c => `
+    <div class="card"><div class="k">${c.k}</div><div class="v">${c.v}</div></div>
+  `).join("");
+
+  const yearBars = document.getElementById("yearBars");
+  yearBars.innerHTML = "";
+  years.forEach(y => {
+    const nJoin = countByYearStatus(rows, y, "참가");
+    const nNo = countByYearStatus(rows, y, "미참가");
+    const nUnk = countByYearStatus(rows, y, "미정");
+    const pct = total ? Math.round((nUnk / total) * 100) : 0;
+    yearBars.innerHTML += `
+      <div class="bar-row"><div>${y} 미정</div><div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div><div>${nUnk}</div></div>
+      <div style="font-size:12px;color:#5b6b80;margin:-4px 0 6px 108px;">참가 ${nJoin} / 미참가 ${nNo} / 미정 ${nUnk}</div>
+    `;
+  });
+
+  const riskMid = rows.filter(d => d.risk === "중").length;
+  const riskHigh = rows.filter(d => d.risk === "상").length;
+  const riskBars = document.getElementById("riskBars");
+  riskBars.innerHTML = "";
+  [
+    ["리스크 상", riskHigh],
+    ["리스크 중", riskMid],
+    ["후속조치 Y", followY]
+  ].forEach(([name, val]) => {
+    const pct = total ? Math.round((val / total) * 100) : 0;
+    riskBars.innerHTML += `<div class="bar-row"><div>${name}</div><div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div><div>${val}</div></div>`;
+  });
+
+  const tbody = document.getElementById("tbody");
+  tbody.innerHTML = rows.map(d => `
+    <tr>
+      <td><a href="${esc(d.site)}" target="_blank" rel="noopener noreferrer">${esc(d.company)}</a></td>
+      <td>2022:${esc(d.y2022)} / 2023:${esc(d.y2023)}<br/>2024:${esc(d.y2024)} / 2025:${esc(d.y2025)}</td>
+      <td>${esc(d.boothTrend)}<br/><span style="color:#5b6b80">${esc(d.memo)}</span></td>
+      <td>${esc(d.recent)}<br/><span style="color:#5b6b80">최근 연락: ${esc(d.recentContact)}</span></td>
+      <td>${esc(d.contactChange)}</td>
+      <td><span class="pill ${riskClass[d.risk] || "risk-mid"}">${esc(d.risk)}</span><br/><span style="color:#5b6b80">${esc(d.stopReason)}</span></td>
+      <td>${esc(d.owner)}<br/><span style="color:#5b6b80">다음 일정: ${esc(d.nextActionDate)}</span></td>
+      <td><span class="pill ${statusClass[d.actionStatus] || "status-plan"}">${esc(d.actionStatus)}</span> <span class="pill need-yes">${esc(d.followNeed)}</span><br/>${esc(d.followAction)}</td>
+    </tr>
+  `).join("");
+}
+
+["searchInput", "riskFilter", "statusFilter"].forEach(id => {
+  document.getElementById(id).addEventListener("input", render);
+  document.getElementById(id).addEventListener("change", render);
+});
+document.getElementById("loadBtn").addEventListener("click", loadExcelData);
+
+render();
+</script>
+</body>
+</html>
